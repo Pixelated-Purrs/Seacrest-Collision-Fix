@@ -1,4 +1,4 @@
-#include "../ghidra_types.h"  /* types only; for reading, does not compile */
+#include "../ghidra_types.h"
 
 /*
  * exe+4E29C0

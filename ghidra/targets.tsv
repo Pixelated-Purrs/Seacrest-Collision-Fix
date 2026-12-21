@@ -1,0 +1,31 @@
+1404D04B0	Damage_Update	Per-frame damage and wreck entry. Calls Wreck_ProcessCollisions.
+1404D2740	Wreck_ProcessCollisions	Per frame for all 8 cars: walks the car-car, traffic and wall contact tables and sets the wreck flags car+3BFA (traffic/car) and car+3BFB (wall). In car-car hits the slower car wrecks.
+1404D2060	Wreck_ClassifyCarCar	Car-car hit type (head-on, rear-end, side) for damage.
+1404D18C0	Wreck_CarCarDamage	Car-car hit -> damage.
+1430A03A0	Wreck_ApplyHit	Hit strength x type table -> damage.
+1404D3200	Damage_Accumulate	Adds damage. At 1.0 a wreckable car gets a damage wreck (pursuit health bar).
+1430B8F10	Wreck_SetType	Writes the damage wreck type to car+3BE8.
+1404E29C0	Car_IsRole	Returns whether the car's player slot has the given role (slot +0x880).
+1404B63D0	Collision_BodyClass	Body class for the collision pair table: 0 racer, 1 wrecked racer, 2 traffic car, 3 police roadblock car, 4 other.
+1404B6470	Collision_PairParams	Picks the collision parameter function from the two body classes.
+143078DB0	CrashParams_CarVsCar	Racer vs racer: the same 100 mph rule as traffic, checked from both cars' side.
+143080840	CrashParams_CarVsTraffic	Racer vs traffic: crash contact only if the closing speed along your nose > 44.704 m/s (100 mph).
+1404B70A0	CrashParams_CarVsTraffic3	Racer vs body class 3 (police roadblock car), same 100 mph rule, plus 3BED == 0.
+140467840	CrashContact_Mark	Frontal-hit test: only contacts mostly along the nose count as a crash.
+14308F530	Contacts_AddTraffic	Writes racer-traffic contacts into the traffic table.
+1404C3240	Contacts_GatherVehicle	Walks the physics contacts and sends them to car-traffic or car-car handling.
+14295B4B0	Wreck_OnBegin	Wreck start: respawn speed = 0.75 x pre-crash speed (14295B6BF). AI cars (role 2) skip the crash camera.
+1402568C0	Wreck_RespawnTick	After a wreck: when the timer passes 3.0 s game time, put the car back 50 m ahead. The 0.75 x speed is set in Wreck_OnBegin.
+1430AFA80	Car_ResetWreckState	On spawn and respawn: clears the wreck flags, sets respawn protection and wall-wreckable.
+140469110	WallContact_Init	Initialises a wall contact entry and copies the thresholds 25 m/s, 60 deg, 20 m/s, 40 m/s from B (param_4, the table at P+0x80).
+140469350	WallContact_Update	Each solver iteration. Head-on, wreckable, and (3rd in a row or into-wall speed drop > 20 m/s and now < 40 m/s) -> type 4 = wall wreck.
+14046A510	WallContact_Classify	Wall contact type: steep wall, nose within 60 deg, into-wall speed >= 25 m/s -> 1 head-on, else 2 scrape.
+1404B5E90	WallContact_Begin	Creates a car-wall contact entry from the wall record.
+1404B21C0	Physics_WorldStep	Physics step. Only relevant part: wall records are cleared and refilled after solving.
+1401F25E0	Reset_CheckAll	Automatic resets for all 8 cars every frame: fell out of the map, water, rollover, out-of-bounds ground. Also stores the safe point. "Ground" means the ray below the car (see SurfaceProbe_*), not what the wheels touch.
+1401E6670	Reset_InitTimers	Race start setup, including clearing the reset timers.
+1401E7BA0	SurfaceProbe_Queue	Every frame, one ray per car from 0.5 m above the racer position straight down 350 m. Its result is "the surface below the car" in Reset_CheckAll.
+1401E7E60	SurfaceProbe_Read	Writes the ray results into each racer: +0x1A50 plane, +0x1A60 tag, +0x1A64 height above the surface.
+1404CD420	Collision_FilterTriangles	Drops triangles from a car body's collision list by flag. Wrecked cars drop 0x08 (invisible walls), which is why they pass through them.
+14031B8B0	Respawn_PlaceOnRoad	Where a wrecked car is put back: nearest road-network edge (within 3 m, 6 m, then any height), 50 m ahead along the nodes, then half the node width to the right. Wreck respawn passes flags 0x76.
+14031BEE0	RoadNet_FindEdge	Finds the road-network edge (node A, node B) closest to the anchor, among the edges of the nodes in the 3 x 3 grid cells around it. param_6 is the height tolerance. Returns 1 if an edge was found.

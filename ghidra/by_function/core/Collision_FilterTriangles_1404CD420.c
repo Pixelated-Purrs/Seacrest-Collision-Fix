@@ -1,4 +1,4 @@
-#include "../ghidra_types.h"  /* types only; for reading, does not compile */
+#include "../ghidra_types.h"
 
 /*
  * exe+4CD420
@@ -88,8 +88,6 @@ void Collision_FilterTriangles(longlong param_1,longlong *param_2,int param_3,in
           uVar9 = (ulonglong)uVar8;
                     /* keep only if (no 0x04 or wrecked) and (no 0x08 or not wrecked) and (no 0x10 or
                        wrecked) */
-                    /* so a wrecked car drops 0x08 (invisible walls) */
-                    /* and a normal car drops 0x04 and 0x10 (body only, not the wheels) */
           if (((((uVar8 & 4) == 0) || (bVar4)) && (((uVar8 & 8) == 0 || (bVar5)))) &&
              (((uVar8 & 0x10) == 0 || (bVar4)))) {
                     /* if flag 0x40 and not role 0 -> drop */

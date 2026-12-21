@@ -990,7 +990,7 @@ Each player slot has a role at `slot+0x880`. It tells who controls the car, not 
 | Role | Who | What the code does differently |
 | --- | --- | --- |
 | 0 | the local player | the only role whose body keeps triangles with filter flag `0x40` **[static]** |
-| 1 | another player's car (online), cop or racer | this machine skips its automatic resets (`exe+1F26EE`), its wreck checks (`exe+4D28BA`) and its wreck respawn. Its wreck flags come in over the network (`exe+4DAE30`) **[static]** |
+| 1 | another player's car (online), cop or racer | not handled locally: no automatic resets (`exe+1F26EE`), wreck checks (`exe+4D28BA`) or wreck respawn. Its wreck flags are synced from the other player over the network (`exe+4DAE30`) **[static]** |
 | 2 | AI car, cop or racer | no crash camera (`exe+295B4B0`) **[static]** |
 
 ---
@@ -1035,7 +1035,7 @@ Constants:
 
 | Address | Value | Meaning |
 | --- | --- | --- |
-| `exe+DE5970` | 0.5 | rollover: up.y threshold (cos 60°) |
+| `exe+DE5970` | 0.5 | rollover: up.y threshold |
 | `exe+DF64DC` | 3.0 s | rollover: total tilted time |
 | `exe+DF64E8` | 5.0 s | safe point: store interval |
 | `P+0x80 +0x00` | 25 m/s | wall wreck: minimum into-wall speed |

@@ -8,7 +8,7 @@ This mod fixes 22 spots in the map where the collision data blocks, flips or eve
 
 ## Download
 
-Get it from [Releases](https://github.com/Pixelated-Purrs/Seacrest-Collision-Fix/releases). Pick **one**:
+Get it from [Releases](https://github.com/Pixelated-Purrs/Seacrest-Collision-Fix/releases/latest). Pick **one**:
 
 - **HD**: if you installed the [HD texture pack](https://nfsmods.xyz/mod/2246).
 - **Vanilla**: otherwise.

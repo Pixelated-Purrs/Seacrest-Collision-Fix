@@ -49,4 +49,4 @@
 14031C201	if |anchor.y - point.y| < param_6 (height tolerance: 3 m, 6 m, FLT_MAX)
 14031C227	if node A or node B has +0x25 bit 0 set: squared distance += 225 m^2
 14031C239	if closer than the best so far (starts at FLT_MAX)
-14031C332	if (B - A) . dir < 0: swap A and B, so the edge points along dir
+14031C332	if (B - A) . param_3 < 0: swap A and B, so the edge points along param_3

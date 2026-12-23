@@ -4,8 +4,9 @@
  * exe+31BEE0
  *
  * Finds the road-network edge (node A, node B) closest to the anchor, among the edges of the
- * nodes in the 3 x 3 grid cells around it. param_6 is the height tolerance.
- * Returns 1 if an edge was found.
+ * nodes in the 3 x 3 grid cells around it. Returns 1 if an edge was found.
+ * param_2 = anchor position, param_3 = direction, param_4 and param_5 = out: nodes A and B,
+ * param_6 = height tolerance.
  */
 
 
@@ -177,7 +178,7 @@ LAB_14031c262:
     lVar16 = *(longlong *)(lVar16 + 8);
     lVar6 = (longlong)sVar14;
     lVar7 = (longlong)sVar11;
-                    /* if (B - A) . dir < 0: swap A and B, so the edge points along dir */
+                    /* if (B - A) . param_3 < 0: swap A and B, so the edge points along param_3 */
     if ((*(float *)(lVar16 + 0xc + lVar7 * 0x28) - *(float *)(lVar16 + 0xc + lVar6 * 0x28)) *
         param_3[1] +
         (*(float *)(lVar16 + 8 + lVar7 * 0x28) - *(float *)(lVar16 + 8 + lVar6 * 0x28)) * *param_3 +

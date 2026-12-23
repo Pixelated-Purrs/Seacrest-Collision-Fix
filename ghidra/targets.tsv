@@ -28,4 +28,4 @@
 1401E7E60	SurfaceProbe_Read	Writes the ray results into each racer: +0x1A50 plane, +0x1A60 tag, +0x1A64 height above the surface.
 1404CD420	Collision_FilterTriangles	Drops triangles from a car body's collision list by flag. Wrecked cars drop 0x08 (invisible walls), which is why they pass through them.
 14031B8B0	Respawn_PlaceOnRoad	Where a wrecked car is put back: nearest road-network edge (within 3 m, 6 m, then any height), 50 m ahead along the nodes, then half the node width to the right. Wreck respawn passes flags 0x76.
-14031BEE0	RoadNet_FindEdge	Finds the road-network edge (node A, node B) closest to the anchor, among the edges of the nodes in the 3 x 3 grid cells around it. param_6 is the height tolerance. Returns 1 if an edge was found.
+14031BEE0	RoadNet_FindEdge	Finds the road-network edge (node A, node B) closest to the anchor, among the edges of the nodes in the 3 x 3 grid cells around it. Returns 1 if an edge was found. param_2 = anchor position, param_3 = direction, param_4 and param_5 = out: nodes A and B, param_6 = height tolerance.

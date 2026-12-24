@@ -1,10 +1,8 @@
 # Some reset and wreck rules
 
-Notes from reverse engineering Need for Speed: Hot Pursuit Remastered (`NFS11.exe`) while building this collision fix. These don’t cover every rule, but they might help you understand how resets and wrecks work.
+Notes from reverse engineering Need for Speed: Hot Pursuit Remastered (`NFS11.exe`) while building this collision fix. I’m afraid these may not cover every rule, but hopefully they help you understand how resets and wrecks work.
 
-Addresses: `exe+X` = `0x140000000 + X` (image base of the memory dump loaded in Ghidra). Code blocks are trimmed Ghidra output (`// ...` = omitted, `/* */` = added comments); the full output is in [`ghidra/`](../ghidra/). Function names are descriptive names given here (`FUN_<address>` in Ghidra; the game itself apparently has no symbols).
-
-`car` is a car's physics object, `racer(i)` the per-car game object (`[[exe+129C4C8]+8] + 0x3110 + i*0x1C00`), `slot` a player slot and `P` the physics world object; their fields are listed under [Offsets](#offsets-car-physics-object).
+Addresses: `exe+X` is at `0x140000000 + X` in Ghidra. Code blocks are trimmed Ghidra output with added comments; the full output is in [`ghidra/`](../ghidra/). Functions were named by hand (`FUN_<address>` in Ghidra), since the game itself apparently has no symbols.
 
 The nine rules follow the order of the table below. Rules 1 to 4 are **resets**: the car is teleported back to the last safe point (rule 5) at zero speed, with no crash camera. Rules 6 to 9 are **wrecks**: crash camera, then respawn further down the road. The rest (which cars are checked, surface flags, where the water is, why wrecked cars pass invisible walls, player roles, offsets) is at the end.
 
@@ -12,7 +10,7 @@ The nine rules follow the order of the table below. Rules 1 to 4 are **resets**:
 | --- | --- | --- |
 | 1 | [Fell out of the world](#1-fell-out-of-the-world) | position y < -50 **[static]** |
 | 2 | [Out-of-bounds ground](#2-out-of-bounds-ground) | the surface below the car has flag `0x10`, 2 frames in a row |
-| 3 | [Water](#3-water) | the surface below the car has flag `0x20` and the car is less than 2.0 m above it; also for wrecked cars |
+| 3 | [Water](#3-water) | the surface below the car has flag `0x20` and is less than 2.0 m away; also for wrecked cars |
 | 4 | [Rollover](#4-rollover) | up-vector y < 0.5, 3.0 s in total |
 | 5 | [Safe point](#5-safe-point) | where resets put the car: stored every 5 s with all 4 wheels down and the car upright **[static]** |
 | 6 | [Wall wreck](#6-wall-wreck) | steep wall, nose within 60°, into-wall speed ≥ 25 m/s, then a drop of more than 20 m/s to below 40 m/s |
@@ -25,8 +23,6 @@ The nine rules follow the order of the table below. Rules 1 to 4 are **resets**:
 ## Resets (rules 1–4) and the safe point (rule 5)
 
 `Reset_CheckAll` (`exe+1F25E0`) handles all five rules and runs every frame for all 8 cars. Rules 1 and 3 apply even if the car is wrecked; rules 2, 4 and 5 don't. For online players it's different, see [Which cars are checked, and in what order](#which-cars-are-checked-and-in-what-order).
-
-Each car has its own timers at `this+0x12EB0 / 0x12ED0 / 0x12EF0 + 4*car`, which count game time (frame dt × time scale). In the Ghidra excerpts below, `pbVar16[lVar27 + 0xd170] = 1` requests the reset, and `puVar25` points to `racer(i) + 0xC0`.
 
 ### 1. Fell out of the world
 
@@ -47,13 +43,7 @@ if (racer.pos.y < -50.0f) {          // exe+1F2723
 // ...
 ```
 
-| Simplified | Ghidra | Meaning |
-| --- | --- | --- |
-| `racer.pos.y` | `SUB164(...(puVar25 + 2), 4)` | y of the racer position (`racer+0xD0`) |
-| `-50.0f` | `_DAT_141269b80` | |
-| `resetRequest[i] = 1` | `pbVar16[lVar27 + 0xd170] = 1` | reset to the safe point |
-
-This is the one rule that uses a fixed height, and nothing drivable gets anywhere near it: the lowest road is at about 0.9 m (Coral Bay Drive, by the sea), so you only end up here by falling through the collision mesh. Some out-of-bounds terrain does go lower (down to -214 m under Cascade Terrace), but rule 2 gets the car first. **[static]**
+The lowest road is at about 0.9 m (Coral Bay Drive, by the sea), so you only end up here by falling through the collision mesh. Some out-of-bounds terrain does go lower (e.g. -214 m under Cascade Terrace), but rule 2 gets the car first. **[static]**
 
 ### 2. Out-of-bounds ground
 
@@ -88,18 +78,13 @@ else {
 | Simplified | Ghidra | Meaning |
 | --- | --- | --- |
 | `groundTag` | `uVar2` | tag of the surface below the car (`racer+0x1A60`), see [below](#definition-of-the-surface-below-the-car) |
-| `0x10` | | out-of-bounds flag |
 | `oobFrames[i]` | `pfVar28[8]` | frames in a row over out-of-bounds ground (`this+0x12EF0 + 4*i`) |
 
-Surface types 23, 24, 33, 34 and 38 have flag `0x10`. If the ray below the car hits one of them two frames in a row you get reset, no matter how slow you're going.
-
-These triangles are still solid for a normal car's wheels. With the reset turned off (`exe+1F2A3A` patched out), a car dropped onto the out-of-bounds ground behind a wall just sits there.
-
-Rules 2 and 3 don't care what the wheels or the body touch. They only use one ray per car, cast straight down:
+Surface types 23, 24, 33, 34 and 38 have flag `0x10` (out-of-bounds ground). Rules 2 and 3 only check what a single ray cast straight down from the car hits.
 
 #### Definition of "the surface below the car"
 
-Ghidra output of `SurfaceProbe_Queue` (`exe+1E7BA0`, in [`core.c`](merged/core.c)), the per-car loop that queues the ray:
+Ghidra output of `SurfaceProbe_Queue` (`exe+1E7BA0`, in [`core.c`](merged/core.c)):
 
 ```c
 /* if +0x3D6 != 0 && +0x3D8 != 0 */
@@ -187,23 +172,10 @@ if ((racer.flag3D6 != 0) && (racer.flag3D8 != 0)) {
 | Simplified | Ghidra | Meaning |
 | --- | --- | --- |
 | `racer.flag3D6`, `racer.flag3D8` | `pcVar6[-2]`, `*pcVar6` | `racer+0x3D6`, `racer+0x3D8`, unknown |
-| `racer.pos` | `pcVar6 + -0x308` | `racer+0xD0` |
-| `(0, 0.5, 0)`, `(0, 350, 0)` | `_DAT_140e016e0`, `_DAT_140e08470` | |
 | `query.id` | `pfVar9[8]` | high half 1 = "ray below the car", low half = car index |
-| `res.state`, `res.kind`, `res.hit` | `iVar26`, `pfVar24[9] >> 16`, `pfVar24 + 0xd` | 2 = finished; kind from the id; `+0x34` |
-| `res.t` | `pfVar24[0xb]` | hit field; `fVar11` = -150, `fVar12` = 0.5 |
+| `res.state` | `iVar26` | 2 = finished |
 
-Every frame `exe+1E7D10` queues one ray for each of the 8 cars. It starts 0.5 m above the racer position (`racer+0xD0`, slightly below the body centre) and goes straight down for 350 m. `exe+1E87B1` writes the result into the racer:
-
-| Offset | Value |
-| --- | --- |
-| `racer+0x1A50` | plane of the hit triangle (normal x/y/z, distance) |
-| `racer+0x1A60` | collision tag of the first triangle the ray hits: surface type × 256 + flags |
-| `racer+0x1A64` | height of the racer position above the hit surface (`hit field × (-150) - 0.5`) |
-
-The index `i` in `racer(i)` is stored at `car+0x2188`.
-
-Rule 2 fires once the car's centre has been above an out-of-bounds triangle for 2 frames with nothing in between. The car can be flying through the air touching nothing and it still counts.
+Every frame `exe+1E7D10` queues one ray for each of the 8 cars. It starts 0.5 m above the racer position (`racer+0xD0`, slightly below the body centre) and goes straight down for 350 m. `exe+1E87B1` then writes the first triangle it hits into the racer (plane, tag and the distance down to it), see [Offsets](#offsets-car-physics-object).
 
 ### 3. Water
 
@@ -229,13 +201,6 @@ if (((groundTag & 0x20) != 0) &&
   resetRequest[i] = 1;
 // ...
 ```
-
-| Simplified | Ghidra | Meaning |
-| --- | --- | --- |
-| `groundTag` | `uVar2 = *(puVar25 + 0x334)` | `racer+0x1A60` |
-| `0x20` | | water flag (type 38 only) |
-| `racer.groundHeight` | `puVar25 + 0x19a4` | `racer+0x1A64`, height above that surface |
-| `<= 2.0f && 2.0f !=` | `fVar12` = 2.0 | i.e. `< 2.0` |
 
 Water is collision surface type 38. Every type-38 triangle in the map has flags `0x30`, so it is water (`0x20`) and out-of-bounds ground (`0x10`) at the same time. **[static]**
 
@@ -283,14 +248,9 @@ if (3.0f < rollTimer[i]) {           // exe+1F29C9
 
 | Simplified | Ghidra | Meaning |
 | --- | --- | --- |
-| `car.up.y` | `fRam...5928 * auVar30._8_4_ + ...` | y component of the body up vector |
-| `0.5f` | `_DAT_140de5970` | cos 60° |
-| `func_1405130E0`, `clock` | `func_0x0001405130e0`, `lVar23` | clock: frame dt, time scale |
-| `rolled` | `bVar7` | reused by the safe point (rule 5) |
 | `rollTimer[i]` | `pfVar28[-8]` | `this+0x12EB0 + 4*i`; cleared only by a reset or race start (`exe+1E6670`) |
-| `3.0f` | `fVar13` | constant at `exe+DF64DC` |
 
-The timer is **not** cleared when the car lands back on its wheels. Short tilts keep adding up over the race, so a crash can trigger the reset well before 3 s are up. A wrecked car skips the rollover check, so the timer doesn't run during a wreck.
+The timer is **not** cleared when the car lands back on its wheels. Every moment spent tilted past 60° adds up over the race, so a later rollover can trigger the reset well before 3 s are up. A wrecked car skips the rollover check, so the timer doesn't run during a wreck.
 
 ### 5. Safe point
 
@@ -316,13 +276,10 @@ if (((wheel4 != 0xF && (wheel3 != 0xF && (wheel2 != 0xF && wheel1 != 0xF))) && (
 
 | Simplified | Ghidra | Meaning |
 | --- | --- | --- |
-| `wheel1..4` | `iVar19..iVar22` | `movmskps(\|wheel\| <= eps)` of the wheels at `car+0x1210/1340/1470/15A0`; 0xF = no load |
-| `rolled` | `bVar7` | rollover test from rule 4 |
-| `groundTag` | `uVar2` | surface below the car |
+| `wheel1..4` | `iVar19..iVar22` | load on each wheel (`car+0x1210/1340/1470/15A0`), 0xF = no load |
 | `safeTimer[i]` | `*pfVar28` | `this+0x12ED0 + 4*i` |
-| `5.0f` | `fVar14` | constant at `exe+DF64E8` |
 
-The respawn point is just the car's position and heading (the racer transform, `racer+0xA0..0xDF`), saved again every time the timer gets past 5.0 s (constant `exe+DF64E8`), and only while all four wheels are on the ground, up.y >= 0.5, and the car isn't over out-of-bounds ground or water. Each save clears the timer. **[static]**
+The safe point is the car's last saved position and heading (`racer+0xA0..0xDF`). **[static]**
 
 ---
 
@@ -340,7 +297,7 @@ Per-frame entry: `exe+4D04B0` (damage update) → `exe+4D2740`, which walks thre
 
 ### 6. Wall wreck
 
-The thresholds sit in a parameter table at `P+0x80`, called `B` in this section. `WallContact_Init` gets it as `param_4` and copies the values into each contact.
+The thresholds sit in a parameter table at `P+0x80` (`P` is the physics world object), called `Q` in this section. `WallContact_Init` gets it as `param_4` and copies the values into each contact.
 
 Ghidra output, in [`core.c`](merged/core.c). First `WallContact_Classify` (`exe+46A510`):
 
@@ -458,20 +415,16 @@ if ((2 < count) && (type = wall[i].type, type != 0)) {
 
 | Simplified | Ghidra | Meaning |
 | --- | --- | --- |
-| `contact.bestPlane` | `param_1[0x3e]` (`lVar3`) | of this contact's steep planes (`abs(normal·up) < 0.8`), the one the nose points at most directly (largest `cosNoseToNormal`) |
+| `contact.bestPlane` | `param_1[0x3e]` (`lVar3`) | the steep plane the nose points at most directly (largest `cosNoseToNormal`) |
 | `-bestPlane.normalVel` | `0.0 - *(float *)(param_1[0x3e] + 0x30)` | **into-wall speed**: the velocity component along the wall normal |
-| `contact.minImpact` | `param_1 + 0x32` | 25 m/s (`B+0x00`) |
-| `cos60`, `cosNoseToNormal` | `auVar53._0_4_`, `fVar52` | cos 60° (60° from `B+0x10`), cos of the nose-to-normal angle |
+| `contact.minImpact` | `param_1 + 0x32` | 25 m/s (`Q+0x00`) |
+| `cosNoseToNormal` | `fVar52` | cos of the nose-to-normal angle |
 | `contact.type` | `param_1[0x3f]` | 0 no wall plane, 1 head-on, 2 scrape, 4 wall wreck; 3 = start value when `param_6` of `WallContact_Init` is set, never reclassified |
-| `contact.canWreck` | `param_1 + 300` | `+0x12C` |
-| `contact.headOnCount` | `param_1 + 0x124` | |
 | `contact.intoWallFirst` | `param_1 + 0x10c` | into-wall speed stored at first contact |
-| `contact.minDrop`, `contact.maxAfter` | `param_1 + 0x3c`, `param_1 + 0x1e4` | 20 and 40 m/s (`B+0x50`, `B+0x54`) |
+| `contact.minDrop`, `contact.maxAfter` | `param_1 + 0x3c`, `param_1 + 0x1e4` | 20 and 40 m/s (`Q+0x50`, `Q+0x54`) |
 | `wall[i].count`, `wall[i].type` | `lVar21 + 0x168`, `+ 0x160` | wall table at `P+0x140 + i*0x30` |
 
-A wall wreck needs a steep wall, an angle within 60°, at least 90 km/h into the wall, and a big enough drop in into-wall speed. Glancing hits almost never wreck as common sense.
-
-All three numbers (25, 20, 40) are checked against that into-wall speed and nothing else. A car that stops or bounces off the wall takes it down to about 0 or below, so "dropped by more than 20" and "now below 40" usually come true together, and how fast the car is still sliding along the wall doesn't matter (apparently). **[static]**
+All three numbers (25, 20, 40) are checked against that into-wall speed. A car that stops or bounces off the wall takes it down to about 0 or below, so "dropped by more than 20" and "now below 40" usually come true together, and how fast the car is still sliding along the wall doesn't matter (apparently). **[static]**
 
 ### 7. Traffic wreck
 
@@ -539,11 +492,7 @@ if (contact.crash != 0) {
 | --- | --- | --- |
 | `44.704f` | `_DAT_140df6af0` | 100 mph in m/s |
 | `func_140171950`, `m` | `func_0x000140171950`, `lVar13` | body matrix; `m + 0x20..0x28` = nose direction vector |
-| `carVel`, `trafficVel` | `fVar22..24`, `fVar19..21` | |
-| `a < b` | `auVar25._0_4_ < auVar43._8_4_` | contact mostly along the nose, not the side |
-| `contact.crash` | `param_2 + 0x26` / `pauVar16[5][8]` | crash contact flag in the two functions |
-
-Frontal hits above 161 km/h closing speed wreck, side swipes don't.
+| `a < b` | `auVar25._0_4_ < auVar43._8_4_` | contact mostly along the nose |
 
 ### 8. Car vs car
 
@@ -601,13 +550,7 @@ if (((car.dmgWreckType == 0) && (contact.crash != 0)) &&
 
 | Simplified | Ghidra | Meaning |
 | --- | --- | --- |
-| `A`, `B` | `param_3`, `param_4` | the two cars |
-| `protect`, `canWreck` | `+0x3BF3`, `+0x3BF4` | respawn protection, can wreck |
 | `X`, `Y` | `lVar9`, `param_4` | X = a car that is not role 1 (see [Player roles](#player-roles)) |
-| `car.dmgWreckType` | `lVar5 + 0x3be8` | |
-| `contact.crash` | `pauVar16[5][4]` | |
-| `sw` | `func_0x0001402b4ea0(...)` | unknown mode switch |
-| `side` | `+0x3BED` | |
 | `speed`, `k` | `+0x2010`, `_DAT_1412ceca0` | speed in mph, unit factor |
 
 More intuitively, a simple crash-check formula could be written as follows **[static]**:
@@ -630,9 +573,36 @@ $$
 \end{cases}
 $$
 
+With `sw` = 0, a crash between teammates wrecks both cars. Between teams, only the slower car wrecks at first.
+
+The check runs again every physics step. If the cars are still touching, car $i$ is tested against the wreck $j$ (`CrashParams_CarVsWreck`, `exe+4B6BE0`, in [`supporting.c`](merged/supporting.c)):
+
+```c
+/* if closing > 44.704 || (AI && closing > 8.9408) */
+if ((_DAT_140df6af0 < fVar11) ||
+   ((cVar8 = Car_IsRole(param_3,2), cVar8 != '\0' && (_DAT_140e4a490 < fVar11)))) {
+  *(ushort *)(param_2 + 0x13) = _DAT_153abe7c8 ^ 0x2565;
+// ...
+```
+
+Simplified:
+
+```c
+if ((44.704f < closing) ||
+   ((ai = Car_IsRole(car, 2), ai != 0 && (8.9408f < closing)))) {
+  contact.crash = 1;
+// ...
+```
+
+For AI cars, 20 mph (8.9408 m/s) is enough:
+
+$$\text{crash}' = (c_i > 44.704) \lor (i \text{ is AI} \land c_i > 8.9408)$$
+
+$\text{wreck}_i$ then uses $\text{crash}'$, so between teams the faster car also wrecks if it's now slower than the wreck. Damage can wreck it too. **[static]**
+
 $\mathit{sw}$ is whatever `func_1402B4EA0` returns, and which event type or game mode sets it is still unknown.
 
-Preconditions: neither car has respawn protection, both can wreck, and $\text{dmgWreckType}_i = 0$.
+Preconditions: neither car has respawn protection, both can wreck, and $\text{dmgWreckType}_i = 0$. Against a wreck, only car $i$ is checked.
 
 ### 9. Respawn after a wreck
 
@@ -692,13 +662,12 @@ if (timer <= 3.0f) {
 | `flag` | `cVar9` | unknown |
 | `func_14031A8C0` | `func_0x00014031a8c0` | leads to `Respawn_PlaceOnRoad` |
 | `speed` | `fVar13` | from `car+0x3AC0` (wall wrecks: speed at first impact) |
-| `0.75f`, `3.0f`, `50.0f` | `_DAT_1411c8eb8`, `_DAT_1411c8eb0`, `_DAT_1411c8ea4` | |
-| `wreckTimer[i]` | `param_1 + 0x5c0 + 4*i` | game time |
-| `wreckPos[i]`, `wreckDir[i]`, `wreckNode[i]` | `param_1 + i*2 + 0x94`, `+ 0xa4`, `+ 0x5a0` | stored at wreck start (`this+0x4A0 + 16*i`, ...) |
 
 The 3.0 s timer counts game time, and the crash camera runs in slow motion, so a wreck actually takes about 6.5 s on the clock. (Physics runs on the same scaled game time, so nothing changes there; the exact slow-motion curve (if so?) wasn't measured.)
 
-The car comes back at 0.75 × its pre-crash speed. Where exactly it gets put back is decided by `Respawn_PlaceOnRoad` (`exe+31B8B0`, in [`core.c`](merged/core.c)) **[static]**. Ghidra output:
+The respawn position and direction are saved when the wreck starts, so it doesn't matter how far the car slides afterwards. **[static]**
+
+Where exactly the car gets put back is decided by `Respawn_PlaceOnRoad` (`exe+31B8B0`, in [`core.c`](merged/core.c)) **[static]**. Ghidra output:
 
 ```c
 /* nearest edge, height difference < 3 m */
@@ -768,16 +737,11 @@ if (((found == 0) &&
 
 | Simplified | Ghidra | Meaning |
 | --- | --- | --- |
-| `RoadNet_FindEdge` | `func_0x00014031bee0` | in [`supporting.c`](merged/supporting.c) |
-| `3.0f`, `FLT_MAX` | `_DAT_1411cdef0`, `_DAT_140de8aa4` | height tolerance: 3 m, then 6 m, then unlimited |
 | `nodeA`, `nodeB` | `lVar1`, `lVar2` | the two nodes around the point 50 m ahead (node: 0x28 bytes) |
-| `side` | node `+0x14`, `+0x18` | side vector, flipped to point right of the travel direction |
-| `width` | node `+0x1C` | `* 0.5` = `_DAT_140deee7c` |
 | `anchor`, `dir` | `uStack_118`, `fVar20` / `fVar21` | wreck position and direction from the caller (`wreckPos[i]`, `wreckDir[i]`) |
-| `pos`, `t` | `fVar16` / `fVar14`, `fVar23` | the point 50 m ahead (x, z); position between the two nodes, 0 to 1 |
-| `flags` | `param_3` | option bits from the caller (not surface flags). `0x01` set: move the car half a node width left; else `0x02` set: move it right. Wreck respawn passes `0x76` (`0x02` set, `0x01` clear), so the car lands half a node width right of the road line |
+| `t` | `fVar23` | position between the two nodes, 0 to 1 |
 
-End result: the car comes back 50 m ahead on the road-network line, shifted half a node width to the right of the travel direction.
+In short, the game finds the road line nearest to the wreck, trying a height difference of 3 m, then 6 m, then any. It then goes 50 m ahead along that line and puts the car half a node width to the right.
 
 ---
 
@@ -785,7 +749,7 @@ End result: the car comes back 50 m ahead on the road-network line, shifted half
 
 The fixed track units (`TRK_UNITn_GR.BNDL`):
 
-| Spot | Track unit | Max. distance past the barrier |
+| Spot | Track unit | Max distance past the barrier |
 | --- | --- | --- |
 | Mission Beach, seaside straight | 19 | 1.35 m |
 | Cascade Terrace | 168 | 1.52 m |
@@ -801,6 +765,7 @@ The fixed track units (`TRK_UNITn_GR.BNDL`):
 | Hope Canyon (two spots) | 192 | 0.80 m / 0.03 m |
 | Hope Canyon, junction | 213 | 0.46 m |
 | Hope Road, dirt shortcut (two rocks) | 213 | 0.35 m / 0.22 m |
+| Fox Lair Pass | 135 | 0.90 m |
 | Oakmont Valley (two spots) | 69 | 0.25 m / 0.08 m |
 
 Walls with extra layers: Boulder Road rock island (158) and east T-junction (233), Sunset Drive (4), Lakeside Avenue (7 and 8).
@@ -821,7 +786,7 @@ Right after a respawn the car can't wreck for a short time, so a hit that would 
 
 N.B. The reset rules have no speed threshold.
 
-You can't tell from the collision mesh which walls will reset you. It only shows that a wall is safe if there's no out-of-bounds ground right behind it. **[static]**
+From the collision mesh alone, you can only tell that a wall is safe if there's no out-of-bounds ground right behind it. **[static]** Therefore, the walls that actually reset you are basically empirical findings, so there's no guarantee this fix covers all of them.
 
 ---
 
@@ -879,16 +844,11 @@ if ((((racer.flag3D6 != 0) &&
 
 | Simplified | Ghidra | Meaning |
 | --- | --- | --- |
-| `racer.flag3D6` | `puVar25 + 0x316` | `racer+0x3D6`, unknown; also required for the ray below the car |
-| `racer.flag3D7` | `puVar25 + 0x317` | `racer+0x3D7`, unknown |
-| `func_1401F6660(racer)` | `func_0x0001401f6660(puVar25 + -0x18)` | unknown |
-| `table44520[racer.idx19A0]` | `[[exe+129C508]+8] + 0x44520`, index `puVar25 + 0x31c` | unknown table, index at `racer+0x19A0` |
+| `racer.flag3D6`, `racer.flag3D7`, `func_1401F6660(racer)`, `table44520[racer.idx19A0]` | `puVar25 + 0x316`, `puVar25 + 0x317`, `func_0x0001401f6660(puVar25 + -0x18)`, `[[exe+129C508]+8] + 0x44520` (index `puVar25 + 0x31c`) | unknown |
 | `racer.playerSlot` | `puVar25 + 0x31d` | `racer+0x19A8`, -1 = none |
-| `func_1402B44B0`, `role` | `func_0x0001402b44b0`, `iVar18` | role at player slot `+0x880` (Ghidra drops the slot argument); 1 = another player's car online |
-| `car` | `lVar3` | the car's physics object |
-| `dmgWreckType`, `carWreck`, `wallWreck` | `+0x3BE8`, `+0x3BFA`, `+0x3BFB` | the three wreck flags |
+| `func_1402B44B0` | `func_0x0001402b44b0` | returns the role of a player slot |
 
-Another player's car online (role 1) skips all of it (`exe+1F26EE`). See [Player roles](#player-roles).
+In short, another player's car online (role 1) is skipped, see [Player roles](#player-roles). For the other cars, rules 1 and 3 are checked first, then rules 4, 5 and 2 only if the car isn't wrecked.
 
 ### Surface flags
 
@@ -968,9 +928,6 @@ if (carValid != 0) {
 
 | Simplified | Ghidra | Meaning |
 | --- | --- | --- |
-| `car.dmgWreckType` | `puVar14 + 0x77d` | `car+0x3BE8` |
-| `wrecked`, `notWrecked`, `localPlayer` | `bVar4`, `bVar5`, `bVar6` | |
-| `tri.flags` | `uVar8` | flags of the triangle |
 | `0x08` | | invisible wall: kept only for a car that is not wrecked |
 | `0x04`, `0x10` | | kept only for a wrecked car's body |
 
@@ -982,12 +939,12 @@ The wall layers added by this fix are invisible-wall triangles too, so wrecked c
 
 ### Player roles
 
-Each player slot has a role at `slot+0x880`, which says who controls the car, not which team it is on (the team is a separate byte at `slot+0x9A2`, 1 = cop, 0 = racer).
+Each player slot has a role at `slot+0x880`, which says who controls the car. The team is a separate byte at `slot+0x9A2` (1 = cop, 0 = racer).
 
-| Role | Who | What the code does differently |
+| Role | Who | Difference |
 | --- | --- | --- |
 | 0 | the local player | the only role whose body keeps triangles with filter flag `0x40` **[static]** |
-| 1 | another player's car (online), cop or racer | not handled locally: no automatic resets (`exe+1F26EE`), wreck checks (`exe+4D28BA`) or wreck respawn. Its wreck flags are synced from the other player over the network (`exe+4DAE30`) **[static]** |
+| 1 | another player's car (online), cop or racer | no automatic resets (`exe+1F26EE`), wreck checks (`exe+4D28BA`) or wreck respawn. Its wreck flags are synced from the other player over the network (`exe+4DAE30`) instead of being handled locally **[static]** |
 | 2 | AI car, cop or racer | no crash camera (`exe+295B4B0`) **[static]** |
 
 ---
@@ -1012,11 +969,11 @@ Racer (`[[exe+129C4C8]+8] + 0x3110 + i*0x1C00`, `exe+1F50B0`):
 
 | Offset | Meaning |
 | --- | --- |
-| `+0xD0` | position, slightly below the body centre (the ray starts 0.5 m above it) |
+| `+0xD0` | position |
 | `+0x19A8` | player slot |
 | `+0x1A50` | plane of the surface below the car **[static]** |
 | `+0x1A60` | tag of the surface below the car (type × 256 + flags) |
-| `+0x1A64` | height of the racer position above that surface |
+| `+0x1A64` | distance down to that surface |
 
 Player slot (`[[exe+129C4A0]+0x10] + 0x1170 + slot*0xB50`):
 
@@ -1030,17 +987,20 @@ Player slot (`[[exe+129C4A0]+0x10] + 0x1170 + slot*0xB50`):
 
 Constants:
 
-| Address | Value | Meaning |
-| --- | --- | --- |
-| `exe+DE5970` | 0.5 | rollover: up.y threshold |
-| `exe+DF64DC` | 3.0 s | rollover: total tilted time |
-| `exe+DF64E8` | 5.0 s | safe point: store interval |
-| `P+0x80 +0x00` | 25 m/s | wall wreck: minimum into-wall speed |
-| `P+0x80 +0x10` | 60° | wall wreck: maximum nose-to-normal angle |
-| `P+0x80 +0x50` | 20 m/s | wall wreck: minimum drop in into-wall speed |
-| `P+0x80 +0x54` | 40 m/s | wall wreck: into-wall speed must fall below this |
-
-`P+0x80` is the physics parameter table (called `B` in [section 6](#6-wall-wreck)), where P is the physics world object.
+<table>
+<thead>
+<tr><th align="left">Rule</th><th align="left">Address</th><th align="left">Value</th><th align="left">Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td rowspan="2">Rollover</td><td><code>exe+DE5970</code></td><td>0.5</td><td>up.y threshold</td></tr>
+<tr><td><code>exe+DF64DC</code></td><td>3.0 s</td><td>total tilted time</td></tr>
+<tr><td>Safe point</td><td><code>exe+DF64E8</code></td><td>5.0 s</td><td>store interval</td></tr>
+<tr><td rowspan="4">Wall wreck</td><td><code>P+0x80 +0x00</code></td><td>25 m/s</td><td>min into-wall speed</td></tr>
+<tr><td><code>P+0x80 +0x10</code></td><td>60°</td><td>max nose-to-normal angle</td></tr>
+<tr><td><code>P+0x80 +0x50</code></td><td>20 m/s</td><td>min drop in into-wall speed</td></tr>
+<tr><td><code>P+0x80 +0x54</code></td><td>40 m/s</td><td>max into-wall speed after the drop</td></tr>
+</tbody>
+</table>
 
 ## Ghidra files
 
@@ -1048,9 +1008,7 @@ Constants:
 | --- | --- |
 | `merged/` | Decompiled functions: `core.c` has the rules, `supporting.c` the rest |
 | `by_function/` | The same, split by function |
-| `targets.tsv` | Function names |
-| `comments.tsv` | Comments |
-| `WreckDecomp.java` | Script that applies both and exports the `.c` files |
+| `WreckDecomp.java` | Script that exports the `.c` files, with names and comments from the two `.tsv` files |
 
 To reproduce: dump the running game's memory to a file (image base `0x140000000`), import it in Ghidra as raw x86-64 at that base without auto-analysis, then run
 

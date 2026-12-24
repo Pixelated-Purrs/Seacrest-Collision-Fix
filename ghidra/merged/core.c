@@ -440,7 +440,7 @@ void Reset_CheckAll(longlong param_1)
  *
  * Wall contact type: steep wall, nose within 60 deg, into-wall speed >= 25 m/s -> 1 head-on, else 2 scrape.
  *
- * 25 m/s: 14046A766, 60 deg: 14046A885 (B = parameter table at P+0x80, P = physics world object)
+ * 25 m/s: 14046A766, 60 deg: 14046A885 (Q = parameter table at P+0x80, P = physics world object)
  */
 
 undefined8 WallContact_Classify(longlong *param_1, longlong param_2, undefined8 param_3)
@@ -608,7 +608,7 @@ undefined8 WallContact_Classify(longlong *param_1, longlong param_2, undefined8 
     }
     if (param_1[0x3e] != 0)
     {
-      /* if into-wall speed (0 - best plane +0x30) >= 25 m/s (+0x190 = B+0x00) */
+      /* if into-wall speed (0 - best plane +0x30) >= 25 m/s (+0x190 = Q+0x00) */
       if (*(float *)(param_1 + 0x32) <= 0.0 - *(float *)(param_1[0x3e] + 0x30))
       {
         auVar6._4_4_ = fRam0000000140deab14;
@@ -703,7 +703,7 @@ undefined8 WallContact_Classify(longlong *param_1, longlong param_2, undefined8 
             fVar51 * fRam000000014103336c + fVar22 * fVar51 * fRam000000014103337c;
         auVar53 = minps(auVar53, auVar5);
         auVar53 = maxps(auVar6, auVar53);
-        /* if cos 60 deg (auVar53, 60 from B+0x10) < cos(nose, wall normal) (fVar52) -> return 1
+        /* if cos 60 deg (auVar53, 60 from Q+0x10) < cos(nose, wall normal) (fVar52) -> return 1
            head-on */
         if (auVar53._0_4_ < fVar52)
         {
@@ -721,7 +721,7 @@ undefined8 WallContact_Classify(longlong *param_1, longlong param_2, undefined8 
  *
  * Each solver iteration. Head-on, wreckable, and (3rd in a row or into-wall speed drop > 20 m/s and now < 40 m/s) -> type 4 = wall wreck.
  *
- * condition: 140469408, type 4: 140469450 (B = parameter table at P+0x80)
+ * condition: 140469408, type 4: 140469450 (Q = parameter table at P+0x80)
  */
 
 void WallContact_Update(longlong *param_1, longlong param_2, float *param_3)
@@ -802,8 +802,8 @@ void WallContact_Update(longlong *param_1, longlong param_2, float *param_3)
   }
   if (((int)param_1[0x3f] == 1) && (*(char *)((longlong)param_1 + 300) != '\0'))
   {
-    /* if count +0x124 >= 2 (3rd head-on), or into-wall speed dropped > 20 m/s (B+0x50) since
-       first contact (+0x10C) and is now < 40 m/s (B+0x54) -> type 4 */
+    /* if count +0x124 >= 2 (3rd head-on), or into-wall speed dropped > 20 m/s (Q+0x50) since
+       first contact (+0x10C) and is now < 40 m/s (Q+0x54) -> type 4 */
     iVar2 = *(int *)((longlong)param_1 + 0x124);
     fVar22 = 0.0 - *(float *)(lVar3 + 0x30);
     *(int *)((longlong)param_1 + 0x124) = iVar2 + 1;

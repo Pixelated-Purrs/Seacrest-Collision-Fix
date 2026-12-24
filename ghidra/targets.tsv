@@ -17,7 +17,7 @@
 14295B4B0	Wreck_OnBegin	Wreck start: respawn speed = 0.75 x pre-crash speed (14295B6BF). AI cars (role 2) skip the crash camera.
 1402568C0	Wreck_RespawnTick	After a wreck: when the timer passes 3.0 s game time, put the car back 50 m ahead. The 0.75 x speed is set in Wreck_OnBegin.
 1430AFA80	Car_ResetWreckState	On spawn and respawn: clears the wreck flags, sets respawn protection and wall-wreckable.
-140469110	WallContact_Init	Initialises a wall contact entry and copies the thresholds 25 m/s, 60 deg, 20 m/s, 40 m/s from B (param_4, the table at P+0x80).
+140469110	WallContact_Init	Initialises a wall contact entry and copies the thresholds 25 m/s, 60 deg, 20 m/s, 40 m/s from Q (param_4, the table at P+0x80).
 140469350	WallContact_Update	Each solver iteration. Head-on, wreckable, and (3rd in a row or into-wall speed drop > 20 m/s and now < 40 m/s) -> type 4 = wall wreck.
 14046A510	WallContact_Classify	Wall contact type: steep wall, nose within 60 deg, into-wall speed >= 25 m/s -> 1 head-on, else 2 scrape.
 1404B5E90	WallContact_Begin	Creates a car-wall contact entry from the wall record.
@@ -29,3 +29,4 @@
 1404CD420	Collision_FilterTriangles	Drops triangles from a car body's collision list by flag. Wrecked cars drop 0x08 (invisible walls), which is why they pass through them.
 14031B8B0	Respawn_PlaceOnRoad	Where a wrecked car is put back: nearest road-network edge (within 3 m, 6 m, then any height), 50 m ahead along the nodes, then half the node width to the right. Wreck respawn passes flags 0x76.
 14031BEE0	RoadNet_FindEdge	Finds the road-network edge (node A, node B) closest to the anchor, among the edges of the nodes in the 3 x 3 grid cells around it. Returns 1 if an edge was found. param_2 = anchor position, param_3 = direction, param_4 and param_5 = out: nodes A and B, param_6 = height tolerance.
+143079860	CrashParams_CarVsWreck	Racer vs wrecked racer (param_4): crash contact only if the closing speed along your nose > 44.704 m/s (100 mph), or > 8.9408 m/s (20 mph) for AI cars (role 2). Entry: 1404B6BE0.
